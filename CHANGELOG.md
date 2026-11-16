@@ -7,8 +7,6 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
-## [0.3.0]
-
 ### Added
 
 - **Comparação Orçamento vs Versões**: Nova funcionalidade para comparar a versão atual de um orçamento com versões anteriores
