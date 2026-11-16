@@ -56,15 +56,6 @@ async function setAdmin() {
       },
     });
 
-    console.log('');
-    console.log('✅ Usuário promovido a administrador com sucesso!');
-    console.log('');
-    console.log('Dados do usuário:');
-    console.log(`  ID: ${updatedUser.id}`);
-    console.log(`  Email: ${updatedUser.email}`);
-    console.log(`  Nome: ${updatedUser.name}`);
-    console.log(`  Role: ${updatedUser.role}`);
-    console.log('');
   } catch (error) {
     console.error('Erro ao atualizar usuário:', error);
     process.exit(1);

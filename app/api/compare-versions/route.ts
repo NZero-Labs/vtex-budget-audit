@@ -63,7 +63,7 @@ export async function POST(
         {
           error: 'VALIDATION_ERROR',
           message: 'Dados inválidos',
-          details: validation.error.errors,
+          details: validation.error.issues,
           requestId,
         },
         { status: 400 }

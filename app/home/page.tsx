@@ -127,6 +127,17 @@ function HistoryIcon() {
   );
 }
 
+/**
+ * Ícone de upload de planilha
+ */
+function UploadIcon() {
+  return (
+    <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+    </svg>
+  );
+}
+
 export default function HomePage() {
   return (
     <div className="max-w-6xl mx-auto">
@@ -142,7 +153,7 @@ export default function HomePage() {
       </div>
 
       {/* Cards de seleção */}
-      <div className="grid md:grid-cols-3 gap-8">
+      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
         {/* Orçamento vs Carrinho */}
         <SelectionCard
           title="Orçamento vs Carrinho"
@@ -168,6 +179,15 @@ export default function HomePage() {
           href="/compare-versions"
           icon={<HistoryIcon />}
           accentColor="purple"
+        />
+
+        {/* Atualização de integradores via planilha */}
+        <SelectionCard
+          title="Atualizar Integradores"
+          description="Envie uma planilha (xlsx/csv) de CNPJs para atualizar a base do cupom ativa (has_used_coupon) ou de segunda compra (repurchase)."
+          href="/update-integrators"
+          icon={<UploadIcon />}
+          accentColor="green"
         />
       </div>
 

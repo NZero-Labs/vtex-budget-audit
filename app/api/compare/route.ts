@@ -56,12 +56,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<Compariso
 
     const validation = CompareRequestSchema.safeParse(body);
     if (!validation.success) {
-      console.log(`[${requestId}] Erro de validação:`, validation.error.errors);
+      console.log(`[${requestId}] Erro de validação:`, validation.error.issues);
       return NextResponse.json<ApiError>(
         {
           error: 'VALIDATION_ERROR',
           message: 'Dados inválidos',
-          details: validation.error.errors,
+          details: validation.error.issues,
           requestId,
         },
         { status: 400 }
