@@ -7,7 +7,7 @@ export type IntegratorUpdateMode = 'has_used_coupon' | 'repurchase';
 /** Valor fixo gravado para cada modo */
 export const MODE_VALUES: Record<IntegratorUpdateMode, 'true' | 'false'> = {
   has_used_coupon: 'false',
-  repurchase: 'true',
+  repurchase: 'false',
 };
 
 /** Remove tudo que não é dígito e completa zeros à esquerda (Excel costuma perdê-los) */

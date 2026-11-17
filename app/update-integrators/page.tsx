@@ -22,7 +22,7 @@ interface BulkResponse {
 
 const MODES: { value: IntegratorUpdateMode; label: string; description: string }[] = [
   { value: 'has_used_coupon', label: 'Base de clientes do cupom ativa', description: 'Define has_used_coupon = "false"' },
-  { value: 'repurchase', label: 'Segunda compra', description: 'Define repurchase = "true"' },
+  { value: 'repurchase', label: 'Segunda compra', description: 'Define repurchase = "false"' },
 ];
 
 const STATUS_LABEL: Record<BulkResult['status'], { label: string; variant: 'success' | 'info' | 'warning' | 'error' }> = {

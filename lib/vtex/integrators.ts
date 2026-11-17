@@ -22,7 +22,7 @@ export async function findIntegratorByCnpj(cnpj: string): Promise<IntegratorDoc 
 
   const response = await fetch(url, {
     method: 'GET',
-    headers: { ...getVTEXHeaders(config), 'REST-Range': 'resources=0-0' },
+    headers: { ...getVTEXHeaders(config), 'REST-Range': 'resources=0-1' },
   });
 
   if (!response.ok) {
