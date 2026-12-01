@@ -34,7 +34,8 @@ interface DeleteResult {
   error?: string;
 }
 
-const CHUNK = 200;
+/** Orçamentos por requisição: lotes menores evitam estourar o tempo limite da função na Vercel */
+const CHUNK = 50;
 
 const STATUS_LABEL: Record<DeleteResult['status'], { label: string; variant: 'success' | 'warning' | 'error' }> = {
   deleted: { label: 'Excluído', variant: 'success' },

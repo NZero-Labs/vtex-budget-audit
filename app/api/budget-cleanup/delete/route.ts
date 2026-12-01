@@ -7,6 +7,7 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import pLimit from 'p-limit';
 import { db } from '@/lib/db';
 import { requireSession } from '@/lib/budgetCleanup/api';
 import { isDeletable, RETENTION_MONTHS } from '@/lib/budgetCleanup/dateRange';
@@ -16,7 +17,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 const MAX_IDS_PER_REQUEST = 200;
-const CONCURRENCY = 5;
+/** Requisições simultâneas à VTEX (evita bloqueio por rate limit — HTTP 429) */
+const CONCURRENCY = 3;
 
 const BodySchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(MAX_IDS_PER_REQUEST),
@@ -83,6 +85,10 @@ export async function POST(request: NextRequest) {
       }
 
       await deleteBudgetDocument(id);
+      // Confirma que o documento realmente saiu do Master Data (evita falha silenciosa)
+      if (await getBudgetDocument(id)) {
+        throw new Error('A VTEX aceitou a exclusão, mas o documento continua existindo');
+      }
       await writeLog({ id, doc, status: 'SUCCESS' });
       return { id, idBudget: doc.idBudget ?? null, createdIn: doc.createdIn, status: 'deleted' };
     } catch (err) {
@@ -117,14 +123,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(CONCURRENCY, ids.length) }, async () => {
-    while (cursor < ids.length) {
-      const id = ids[cursor++];
-      results.push(await processOne(id));
-    }
-  });
-  await Promise.all(workers);
+  const limit = pLimit(CONCURRENCY);
+  results.push(...(await Promise.all(ids.map((id) => limit(() => processOne(id))))));
 
   const count = (s: DeleteStatus) => results.filter((r) => r.status === s).length;
   console.log(`[budget-cleanup/delete] user=${email} batch=${batchId} total=${ids.length} deleted=${count('deleted')}`);

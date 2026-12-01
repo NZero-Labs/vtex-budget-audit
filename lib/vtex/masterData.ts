@@ -367,6 +367,28 @@ export async function searchOldBudgets(params: {
   return { data, total };
 }
 
+/**
+ * fetch com novas tentativas em 429 (rate limit) e 5xx/erros de rede.
+ * Respeita o header Retry-After; senão usa backoff exponencial (1s, 2s, 4s, 8s).
+ */
+async function fetchVtexWithRetry(url: string, init: RequestInit, retries = 4): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | null = null;
+    try {
+      response = await fetch(url, init);
+    } catch (err) {
+      if (attempt >= retries) throw err;
+    }
+    if (response) {
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt >= retries) return response;
+    }
+    const retryAfter = Number(response?.headers.get('Retry-After'));
+    const waitMs = retryAfter > 0 ? Math.min(retryAfter, 30) * 1000 : 1000 * 2 ** attempt;
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+}
+
 /** Busca um documento de orçamento pelo id do documento (null se não existir) */
 export async function getBudgetDocument(documentId: string): Promise<OldBudgetSummary | null> {
   if (isMockMode()) {
@@ -378,7 +400,7 @@ export async function getBudgetDocument(documentId: string): Promise<OldBudgetSu
     `${getVTEXBaseUrl(config)}/api/dataentities/${config.masterDataEntity}/documents/` +
     `${encodeURIComponent(documentId)}?_fields=${OLD_BUDGET_FIELDS}`;
 
-  const response = await fetch(url, { method: 'GET', headers: getVTEXHeaders(config), cache: 'no-store' });
+  const response = await fetchVtexWithRetry(url, { method: 'GET', headers: getVTEXHeaders(config), cache: 'no-store' });
   if (response.status === 404) return null;
   if (!response.ok) {
     const body = await response.text().catch(() => '');
@@ -402,18 +424,15 @@ export async function deleteBudgetDocument(documentId: string): Promise<void> {
     `${getVTEXBaseUrl(config)}/api/dataentities/${config.masterDataEntity}/documents/` +
     encodeURIComponent(documentId);
 
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(url, { method: 'DELETE', headers: getVTEXHeaders(config) });
-    if (response.ok) return;
-    const retryable = response.status === 429 || response.status >= 500;
-    if (retryable && attempt < 2) {
-      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
-      continue;
-    }
-    const body = await response.text().catch(() => '');
-    if (response.status === 401 || response.status === 403) {
-      throw new Error('Credenciais VTEX sem permissão para excluir na entidade de orçamentos');
-    }
-    throw new Error(`VTEX retornou erro ${response.status} ao excluir: ${body.slice(0, 300)}`);
+  const response = await fetchVtexWithRetry(url, { method: 'DELETE', headers: getVTEXHeaders(config) });
+  // 404 = já não existe: o objetivo (documento removido) foi atingido
+  if (response.ok || response.status === 404) return;
+  const body = await response.text().catch(() => '');
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Credenciais VTEX sem permissão para excluir na entidade de orçamentos');
   }
+  if (response.status === 429) {
+    throw new Error('Limite de requisições da VTEX atingido mesmo após novas tentativas');
+  }
+  throw new Error(`VTEX retornou erro ${response.status} ao excluir: ${body.slice(0, 300)}`);
 }
