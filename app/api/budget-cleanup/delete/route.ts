@@ -45,11 +45,27 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const ids = [...new Set(parsed.data.ids)];
+  const requested = [...new Set(parsed.data.ids)];
+  // Idempotência: não reprocessa documentos que já constam como excluídos no log
+  const alreadyDeleted = new Set(
+    (
+      await db.budgetDeletionLog.findMany({
+        where: { budgetDocumentId: { in: requested }, status: 'SUCCESS' },
+        select: { budgetDocumentId: true },
+      })
+    ).map((l) => l.budgetDocumentId)
+  );
+  const ids = requested.filter((id) => !alreadyDeleted.has(id));
   const batchId = randomUUID();
   const email = session.user.email!;
   const userId = session.user.id ? String(session.user.id) : null;
-  const results: DeleteResult[] = [];
+  const results: DeleteResult[] = [...alreadyDeleted].map((id) => ({
+    id,
+    idBudget: null,
+    createdIn: null,
+    status: 'not_found' as const,
+    error: 'Já excluído anteriormente',
+  }));
 
   const processOne = async (id: string): Promise<DeleteResult> => {
     let doc: Awaited<ReturnType<typeof getBudgetDocument>> = null;

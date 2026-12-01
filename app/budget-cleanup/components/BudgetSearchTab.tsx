@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui';
+import { readJson } from '@/lib/budgetCleanup/readJson';
 import { formatDateBR, getCutoffDate, getMaxMonth } from '@/lib/budgetCleanup/dateRange';
 import type { OldBudgetSummary } from '@/lib/vtex/masterData';
 
@@ -73,7 +74,7 @@ export function BudgetSearchTab() {
       const qs = new URLSearchParams({ from: state.from, page: String(state.page), pageSize: String(state.pageSize) });
       if (state.to) qs.set('to', state.to);
       const res = await fetch(`/api/budget-cleanup/search?${qs}`);
-      const json = await res.json();
+      const json = await readJson(res);
       if (!res.ok) throw new Error(json.message || 'Erro ao buscar orçamentos');
       setRows(json.data);
       setTotal(json.total);
@@ -119,7 +120,13 @@ export function BudgetSearchTab() {
     });
   }
 
+  const deletingRef = useRef(false);
+
   async function runDelete(items: OldBudgetSummary[]) {
+    // Evita disparo duplo (duplo clique / Enter repetido)
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    items = [...new Map(items.map((b) => [b.id, b])).values()];
     setConfirm(null);
     setError(null);
     setDeleting({ done: 0, total: items.length });
@@ -132,7 +139,7 @@ export function BudgetSearchTab() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ids }),
         });
-        const json = await res.json();
+        const json = await readJson(res);
         if (!res.ok) throw new Error(json.message || 'Erro ao excluir orçamentos');
         all.push(...json.results);
         setDeleting({ done: Math.min(i + CHUNK, items.length), total: items.length });
@@ -142,11 +149,9 @@ export function BudgetSearchTab() {
     } finally {
       setResults(all);
       setDeleting(null);
-      setSelected((prev) => {
-        const next = new Map(prev);
-        all.filter((r) => r.status === 'deleted' || r.status === 'not_found').forEach((r) => next.delete(r.id));
-        return next;
-      });
+      deletingRef.current = false;
+      // Limpa toda a seleção para que itens de outras páginas não entrem na próxima exclusão sem querer
+      setSelected(new Map());
       if (search) {
         // Recarrega a página atual (volta uma página se ela ficou vazia)
         const deleted = all.filter((r) => r.status === 'deleted').length;
@@ -249,6 +254,10 @@ export function BudgetSearchTab() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <span className="text-sm text-gray-600 dark:text-gray-300">
               {selected.size} selecionado(s)
+              {(() => {
+                const outside = [...selected.keys()].filter((id) => !rows.some((r) => r.id === id)).length;
+                return outside > 0 ? ` (${outside} em outras páginas)` : '';
+              })()}
               {selected.size > 0 && (
                 <button className="ml-2 underline" onClick={() => setSelected(new Map())}>
                   limpar seleção
@@ -340,7 +349,7 @@ export function BudgetSearchTab() {
               <Button variant="outline" onClick={() => setConfirm(null)}>
                 Cancelar
               </Button>
-              <Button variant="danger" onClick={() => runDelete(confirm)}>
+              <Button variant="danger" disabled={!!deleting} onClick={() => runDelete(confirm)}>
                 Excluir {confirm.length > 1 ? `${confirm.length} orçamentos` : 'orçamento'}
               </Button>
             </div>

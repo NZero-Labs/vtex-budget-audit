@@ -36,3 +36,20 @@ export function buildLogWhere(params: URLSearchParams) {
   if (status === 'SUCCESS' || status === 'FAILED') where.status = status;
   return where;
 }
+
+/** Converte erros do Prisma/banco em resposta JSON legível (evita a página HTML de erro do Next) */
+export function dbErrorResponse(err: unknown) {
+  const code = (err as { code?: string })?.code;
+  const message = err instanceof Error ? err.message : String(err);
+  console.error('[budget-cleanup] erro de banco', err);
+  if (code === 'P2021' || /does not exist/i.test(message)) {
+    return NextResponse.json(
+      {
+        error: 'TABLE_NOT_FOUND',
+        message: 'A tabela de histórico (budget_deletion_logs) não existe no banco. Execute "npm run db:push".',
+      },
+      { status: 500 }
+    );
+  }
+  return NextResponse.json({ error: 'DB_ERROR', message: 'Erro ao consultar o histórico de exclusões.' }, { status: 500 });
+}

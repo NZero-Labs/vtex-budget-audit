@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui';
+import { readJson } from '@/lib/budgetCleanup/readJson';
 import { formatDateBR } from '@/lib/budgetCleanup/dateRange';
 
 interface LogRow {
@@ -61,7 +62,7 @@ export function DeletionLogTab() {
       qs.set('page', String(page));
       qs.set('pageSize', String(pageSize));
       const res = await fetch(`/api/budget-cleanup/logs?${qs}`);
-      const json = await res.json();
+      const json = await readJson(res);
       if (!res.ok) throw new Error(json.message || 'Erro ao carregar histórico');
       setRows(json.data);
       setTotal(json.total);
