@@ -278,3 +278,142 @@ export async function getBudgetVersion(documentId: string, versionId: string): P
 
   return budget;
 }
+
+// ---------------------------------------------------------------------------
+// Limpeza de orçamentos antigos
+// ---------------------------------------------------------------------------
+
+/** Campos resumidos usados na listagem de orçamentos antigos */
+export interface OldBudgetSummary {
+  id: string;
+  idBudget: string | null;
+  createdIn: string;
+  email?: string | null;
+  corporateName?: string | null;
+  total?: number | null;
+}
+
+const OLD_BUDGET_FIELDS = 'id,idBudget,createdIn,email,corporateName,total';
+
+function mockOldBudgets(): OldBudgetSummary[] {
+  const base = Date.UTC(2025, 0, 3);
+  return Array.from({ length: 57 }, (_, i) => ({
+    id: `mock-doc-${i + 1}`,
+    idBudget: String(10000 + i),
+    createdIn: new Date(base + i * 4 * 86400000).toISOString(),
+    email: `cliente${i + 1}@exemplo.com`,
+    corporateName: `Cliente Exemplo ${i + 1}`,
+    total: 1000 + i * 37.5,
+  }));
+}
+const mockStore: { budgets?: OldBudgetSummary[] } = {};
+function getMockStore(): OldBudgetSummary[] {
+  if (!mockStore.budgets) mockStore.budgets = mockOldBudgets();
+  return mockStore.budgets;
+}
+
+/**
+ * Busca orçamentos criados no intervalo [start, end) ordenados por data de criação.
+ * Paginação via header REST-Range (máx. 100 por página na VTEX).
+ */
+export async function searchOldBudgets(params: {
+  start: Date;
+  end: Date;
+  page: number;
+  pageSize: number;
+}): Promise<{ data: OldBudgetSummary[]; total: number }> {
+  const { start, end, page, pageSize } = params;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  if (isMockMode()) {
+    const all = getMockStore().filter((b) => {
+      const t = new Date(b.createdIn).getTime();
+      return t >= start.getTime() && t < end.getTime();
+    });
+    return { data: all.slice(from, to + 1), total: all.length };
+  }
+
+  const config = getVTEXConfig();
+  const baseUrl = getVTEXBaseUrl(config);
+  const entity = config.masterDataEntity;
+
+  // "between" é inclusivo: subtrai 1ms do fim para manter o intervalo semiaberto
+  const endInclusive = new Date(end.getTime() - 1);
+  const where = `createdIn between ${start.toISOString()} AND ${endInclusive.toISOString()}`;
+  const url =
+    `${baseUrl}/api/dataentities/${entity}/search` +
+    `?_where=${encodeURIComponent(where)}&_fields=${OLD_BUDGET_FIELDS}&_sort=${encodeURIComponent('createdIn ASC')}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { ...getVTEXHeaders(config), 'REST-Range': `resources=${from}-${to}` },
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Credenciais VTEX inválidas ou sem permissão para acessar Master Data');
+    }
+    throw new Error(`Erro ao buscar orçamentos: ${response.status} - ${body.slice(0, 300)}`);
+  }
+
+  const data: OldBudgetSummary[] = await response.json();
+  const contentRange = response.headers.get('REST-Content-Range');
+  const totalMatch = contentRange?.match(/\/(\d+)/);
+  const total = totalMatch ? parseInt(totalMatch[1], 10) : data.length;
+
+  return { data, total };
+}
+
+/** Busca um documento de orçamento pelo id do documento (null se não existir) */
+export async function getBudgetDocument(documentId: string): Promise<OldBudgetSummary | null> {
+  if (isMockMode()) {
+    return getMockStore().find((b) => b.id === documentId) ?? null;
+  }
+
+  const config = getVTEXConfig();
+  const url =
+    `${getVTEXBaseUrl(config)}/api/dataentities/${config.masterDataEntity}/documents/` +
+    `${encodeURIComponent(documentId)}?_fields=${OLD_BUDGET_FIELDS}`;
+
+  const response = await fetch(url, { method: 'GET', headers: getVTEXHeaders(config), cache: 'no-store' });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`Erro ao consultar orçamento ${documentId}: ${response.status} - ${body.slice(0, 300)}`);
+  }
+  const text = await response.text();
+  return text ? (JSON.parse(text) as OldBudgetSummary) : null;
+}
+
+/** Exclui um documento de orçamento do Master Data */
+export async function deleteBudgetDocument(documentId: string): Promise<void> {
+  if (isMockMode()) {
+    const store = getMockStore();
+    const idx = store.findIndex((b) => b.id === documentId);
+    if (idx >= 0) store.splice(idx, 1);
+    return;
+  }
+
+  const config = getVTEXConfig();
+  const url =
+    `${getVTEXBaseUrl(config)}/api/dataentities/${config.masterDataEntity}/documents/` +
+    encodeURIComponent(documentId);
+
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, { method: 'DELETE', headers: getVTEXHeaders(config) });
+    if (response.ok) return;
+    const retryable = response.status === 429 || response.status >= 500;
+    if (retryable && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      continue;
+    }
+    const body = await response.text().catch(() => '');
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Credenciais VTEX sem permissão para excluir na entidade de orçamentos');
+    }
+    throw new Error(`VTEX retornou erro ${response.status} ao excluir: ${body.slice(0, 300)}`);
+  }
+}

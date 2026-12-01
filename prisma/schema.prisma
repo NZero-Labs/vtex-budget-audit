@@ -31,3 +31,27 @@ model User {
 
   @@map("users")
 }
+
+/// Status de uma tentativa de exclusão de orçamento
+enum BudgetDeletionStatus {
+  SUCCESS
+  FAILED
+}
+
+/// Log de auditoria das exclusões de orçamentos antigos (Master Data)
+model BudgetDeletionLog {
+  id               Int                  @id @default(autoincrement())
+  batchId          String               @map("batch_id")
+  budgetDocumentId String               @map("budget_document_id")
+  idBudget         String?              @map("id_budget")
+  budgetCreatedAt  DateTime?            @map("budget_created_at")
+  deletedByEmail   String               @map("deleted_by_email")
+  deletedByUserId  String?              @map("deleted_by_user_id")
+  deletedAt        DateTime             @default(now()) @map("deleted_at")
+  status           BudgetDeletionStatus
+  errorMessage     String?              @map("error_message")
+
+  @@index([deletedAt])
+  @@index([idBudget])
+  @@map("budget_deletion_logs")
+}
