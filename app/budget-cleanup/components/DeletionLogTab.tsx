@@ -61,7 +61,7 @@ export function DeletionLogTab() {
       const qs = toQuery(filters);
       qs.set('page', String(page));
       qs.set('pageSize', String(pageSize));
-      const res = await fetch(`/api/budget-cleanup/logs?${qs}`);
+      const res = await fetch(`/api/budget-cleanup/history?${qs}`);
       const json = await readJson(res);
       if (!res.ok) throw new Error(json.message || 'Erro ao carregar histórico');
       setRows(json.data);
@@ -80,7 +80,7 @@ export function DeletionLogTab() {
   function download(format: 'csv' | 'xlsx') {
     const qs = toQuery(filters);
     qs.set('format', format);
-    window.location.href = `/api/budget-cleanup/logs/export?${qs}`;
+    window.location.href = `/api/budget-cleanup/history/export?${qs}`;
   }
 
   const inputClass =
